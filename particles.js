@@ -15,11 +15,13 @@
   const palette = ["#b2f3ff", "#5cd3ff", "#a5a5ff", "#e4ceff", "#fff8db"];
   const initialTilt = 0.92;
   const initialTurn = -0.12;
-  const centerX = () => width * (width <= 620 ? 0.67 : 0.71);
-  const centerY = () => height * (width <= 620 ? 0.60 : 0.49);
+  // On narrow screens the open space beside the avatar keeps the planets clear of the text.
+  const bio = interactionSurface.querySelector(".hero-content");
 
   let width = 0;
   let height = 0;
+  let originX = 0;
+  let originY = 0;
   let scale = 0;
   let compact;
   let stars;
@@ -27,6 +29,9 @@
   let tilt = initialTilt;
   let turn = initialTurn;
   let spin = 0;
+  let elapsed = 0;
+  let orbitScale = 0;
+  let planetScale = 0;
   let inView = true;
   let frameId = 0;
   let lastFrame = null;
@@ -36,6 +41,110 @@
 
   function scatter() {
     return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  }
+
+  // Orbit radius, starting longitude, inclination, apparent radius in CSS pixels, tint.
+  const planets = [
+    { orbit: 0.36, phase: 3.33, incline: 0.06, radius: 6.6, tint: "#b8efff" },
+    { orbit: 0.47, phase: 5.23, incline: -0.04, radius: 7.6, tint: "#a9b8ff" },
+    { orbit: 0.58, phase: 1.19, incline: 0.04, radius: 8.3, tint: "#60e6f3" },
+    { orbit: 0.72, phase: 0.12, incline: -0.07, radius: 9.8, tint: "#c9b9ff", ring: true },
+    { orbit: 0.86, phase: 2.44, incline: -0.02, radius: 8.6, tint: "#71bdff" },
+    { orbit: 1.00, phase: 4.01, incline: 0.08, radius: 8.0, tint: "#87f3e4" }
+  ];
+
+  // Keep each point on its sphere as it spins. A tilted dust ring passes behind and in front.
+  function makeSurface(count) {
+    return Array.from({ length: count }, (_, i) => {
+      const y = (i + 0.5) * 2 / count - 1;
+      const longitude = i * Math.PI * (3 - Math.sqrt(5)) + scatter() * 0.22;
+      const r = Math.sqrt(1 - y * y);
+      return { x: r * Math.cos(longitude), y, z: r * Math.sin(longitude), size: 0.74 + Math.random() * 0.7 };
+    });
+  }
+
+  for (const planet of planets) {
+    planet.surface = makeSurface(Math.round(planet.radius * 14));
+    planet.speed = tau / (84 * Math.pow(planet.orbit, 1.5));
+    const count = Math.round(planet.orbit * 250);
+    planet.path = Array.from({length: count}, (_, i) => {
+      const phase = tau * i / count;
+      return [Math.cos(phase), Math.sin(phase)];
+    });
+  }
+  const ring = Array.from({length: 84}, (_, i) => {
+    const angle = tau * i / 84;
+    const r = 1.8 + scatter() * 0.44;
+    const x = r * Math.cos(angle), z = r * Math.sin(angle);
+    return { x: x * 0.94 - z * 0.1, y: x * 0.34 + z * 0.29, z };
+  });
+
+  function drawPlanet(planet, x, y, radius, depth) {
+    const light = ctx.createRadialGradient(x, y, 0, x, y, radius * 2.6);
+    light.addColorStop(0, planet.tint + "55");
+    light.addColorStop(0.44, planet.tint + "26");
+    light.addColorStop(1, planet.tint + "00");
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = light;
+    ctx.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
+
+    const rotation = elapsed * 0.51 + planet.phase;
+    const ca = Math.cos(rotation), sa = Math.sin(rotation);
+    const dotSize = Math.max(0.68, Math.min(1.22, radius * 0.15));
+    const brightness = Math.min(1, 0.94 + depth * 0.25);
+    ctx.fillStyle = planet.tint;
+    if (planet.ring) {
+      for (const p of ring) {
+        if (p.z < 0 && p.x * p.x + p.y * p.y < 1) continue;
+        ctx.globalAlpha = p.z < 0 ? 0.56 : 0.88;
+        ctx.fillRect(x + p.x * radius, y + p.y * radius, dotSize, dotSize);
+      }
+    }
+    for (const p of planet.surface) {
+      const px = p.x * ca + p.z * sa;
+      const pz = p.z * ca - p.x * sa;
+      const size = dotSize * p.size;
+      ctx.globalAlpha = brightness * (pz < 0 ? 0.42 : 0.95);
+      ctx.fillStyle = p.size > 1.26 && pz > 0 ? "#f0fbff" : planet.tint;
+      ctx.fillRect(x + px * radius - size / 2, y + p.y * radius - size / 2, size, size);
+    }
+  }
+
+  function drawSystem(cx, cy, cosTurn, sinTurn) {
+    // Project the orbit markers and their planets with the same camera as the nebula.
+    const bodies = [];
+    for (const planet of planets) {
+      const radial = orbitScale * planet.orbit;
+      const slope = tilt + planet.incline;
+      const ct = Math.cos(slope), st = Math.sin(slope);
+      const dx = radial * cosTurn, dy = radial * st * sinTurn;
+      const xx = dx * 0.96, xy = dy * 0.96 + radial * ct * 0.28;
+      const yx = -dx * 0.28, yy = radial * ct * 0.96 - dy * 0.28;
+      const zx = -radial * sinTurn / scale, zy = radial * st * cosTurn / scale;
+      const dot = planetScale < 0.7 ? 0.8 : 1.16;
+      ctx.fillStyle = planet.tint;
+      const step = width <= 620 ? 2 : 1;
+      for (let i = 0; i < planet.path.length; i += step) {
+        const [a, b] = planet.path[i];
+        const z = zx * a + zy * b;
+        const distance = 1 / (1 - z * 0.25);
+        ctx.globalAlpha = 0.26 + z * 0.19;
+        ctx.fillRect(cx + (xx * a + xy * b) * distance, cy + (yx * a + yy * b) * distance, dot, dot);
+      }
+      const angle = planet.phase + elapsed * planet.speed;
+      const a = Math.cos(angle), b = Math.sin(angle);
+      const z = zx * a + zy * b;
+      const distance = 1 / (1 - z * 0.25);
+      bodies.push({
+        planet, z,
+        x: cx + (xx * a + xy * b) * distance,
+        y: cy + (yx * a + yy * b) * distance,
+        radius: planet.radius * planetScale * distance
+      });
+    }
+    bodies.sort((a, b) => a.z - b.z);
+    for (const body of bodies) drawPlanet(body.planet, body.x, body.y, body.radius, body.z);
+    ctx.globalAlpha = 1;
   }
 
   function buildParticles(count) {
@@ -62,7 +171,14 @@
     const pixelRatio = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
     width = bounds.width;
     height = bounds.height;
-    scale = Math.min(width * (width <= 620 ? 0.53 : 0.37), height * 0.74);
+    scale = width <= 620 ? Math.min(width * 0.5, 198) : Math.min(width * 0.37, height * 0.74);
+    planetScale = Math.max(0.47, Math.min(1, width / 1220));
+    const bioEdge = bio.getBoundingClientRect().right - bounds.left;
+    const besideBio = width >= 1024;
+    originX = besideBio ? Math.max(width * 0.71, (width + bioEdge) / 2) : width * 0.69;
+    originY = besideBio ? height * 0.49 : (width <= 620 ? 116 : 167);
+    const room = besideBio ? Math.min(width - originX, originX - bioEdge) : width - originX;
+    orbitScale = Math.max(0, Math.min(scale * 0.69, (room - 18 * planetScale) * 0.96, originY * 0.91));
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -79,8 +195,8 @@
 
   function draw(burstAge) {
     ctx.clearRect(0, 0, width, height);
-    const cx = centerX();
-    const cy = centerY();
+    const cx = originX;
+    const cy = originY;
 
     ctx.fillStyle = palette[0];
     for (const star of stars) {
@@ -156,6 +272,8 @@
     ctx.fillStyle = "rgba(255, 255, 242, .96)";
     ctx.fill();
 
+    if (scale > 0) drawSystem(cx, cy, cosTurn, sinTurn);
+
     if (burst) {
       const intensity = 1 - burstAge / 740;
       for (const spark of burst.sparks) {
@@ -177,7 +295,11 @@
   function render(time) {
     frameId = 0;
     const autoRotate = !reducedMotion.matches;
-    if (autoRotate && lastFrame !== null) spin += Math.min(time - lastFrame, 34) * 0.00015;
+    if (autoRotate && lastFrame !== null) {
+      const dt = Math.min(time - lastFrame, 100) / 1000;
+      elapsed += dt;
+      spin += dt * 0.15;
+    }
     lastFrame = autoRotate ? time : null;
 
     const burstAge = burst ? Math.max(0, time - burst.started) : 0;
@@ -211,6 +333,7 @@
     tilt = initialTilt;
     turn = initialTurn;
     spin = 0;
+    elapsed = 0;
     pointer = null;
     burst = null;
     scheduleDraw();
@@ -287,7 +410,7 @@
     const direction = keyDirections[event.key];
     if (direction) rotate(...direction);
     else if (event.key === "Home") resetView();
-    else if (event.code === "Space" && !reducedMotion.matches) splash(centerX(), centerY());
+    else if (event.code === "Space" && !reducedMotion.matches) splash(originX, originY);
     else return;
     event.preventDefault();
   });
