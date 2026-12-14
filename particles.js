@@ -4,7 +4,6 @@
   const figure = document.getElementById("particle-galaxy");
   if (!figure) return;
 
-  const interactionSurface = figure.closest(".profile-shell");
   const canvas = figure.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -15,8 +14,7 @@
   const palette = ["#b2f3ff", "#5cd3ff", "#a5a5ff", "#e4ceff", "#fff8db"];
   const initialTilt = 0.92;
   const initialTurn = -0.12;
-  // On narrow screens the open space beside the avatar keeps the planets clear of the text.
-  const bio = interactionSurface.querySelector(".hero-content");
+  const bio = figure.closest(".profile-shell").querySelector(".hero-content");
 
   let width = 0;
   let height = 0;
@@ -45,12 +43,15 @@
 
   // Orbit radius, starting longitude, inclination, apparent radius in CSS pixels, tint.
   const planets = [
-    { orbit: 0.36, phase: 3.33, incline: 0.06, radius: 6.6, tint: "#b8efff" },
-    { orbit: 0.47, phase: 5.23, incline: -0.04, radius: 7.6, tint: "#a9b8ff" },
-    { orbit: 0.58, phase: 1.19, incline: 0.04, radius: 8.3, tint: "#60e6f3" },
-    { orbit: 0.72, phase: 0.12, incline: -0.07, radius: 9.8, tint: "#c9b9ff", ring: true },
-    { orbit: 0.86, phase: 2.44, incline: -0.02, radius: 8.6, tint: "#71bdff" },
-    { orbit: 1.00, phase: 4.01, incline: 0.08, radius: 8.0, tint: "#87f3e4" }
+    { orbit: 0.36, phase: 3.33, incline: 0.06, radius: 8.0, tint: "#b8efff" },
+    { orbit: 0.44, phase: 5.23, incline: -0.04, radius: 9.1, tint: "#a9b8ff" },
+    { orbit: 0.51, phase: 1.19, incline: 0.04, radius: 9.9, tint: "#60e6f3" },
+    { orbit: 0.59, phase: 2.88, incline: -0.10, radius: 8.7, tint: "#b3a1f5" },
+    { orbit: 0.68, phase: 0.12, incline: -0.07, radius: 11.7, tint: "#c9b9ff", ring: true },
+    { orbit: 0.76, phase: 4.33, incline: 0.08, radius: 9.6, tint: "#87f3e4" },
+    { orbit: 0.84, phase: 2.01, incline: -0.02, radius: 10.3, tint: "#71bdff" },
+    { orbit: 0.92, phase: 5.62, incline: -0.08, radius: 9.3, tint: "#92dcff" },
+    { orbit: 1.00, phase: 3.68, incline: 0.05, radius: 10.0, tint: "#81c7ff" }
   ];
 
   // Keep each point on its sphere as it spins. A tilted dust ring passes behind and in front.
@@ -66,11 +67,6 @@
   for (const planet of planets) {
     planet.surface = makeSurface(Math.round(planet.radius * 14));
     planet.speed = tau / (84 * Math.pow(planet.orbit, 1.5));
-    const count = Math.round(planet.orbit * 250);
-    planet.path = Array.from({length: count}, (_, i) => {
-      const phase = tau * i / count;
-      return [Math.cos(phase), Math.sin(phase)];
-    });
   }
   const ring = Array.from({length: 84}, (_, i) => {
     const angle = tau * i / 84;
@@ -111,34 +107,21 @@
   }
 
   function drawSystem(cx, cy, cosTurn, sinTurn) {
-    // Project the orbit markers and their planets with the same camera as the nebula.
+    // Project only the planet centers, using the same camera as the nebula.
     const bodies = [];
     for (const planet of planets) {
-      const radial = orbitScale * planet.orbit;
-      const slope = tilt + planet.incline;
-      const ct = Math.cos(slope), st = Math.sin(slope);
-      const dx = radial * cosTurn, dy = radial * st * sinTurn;
-      const xx = dx * 0.96, xy = dy * 0.96 + radial * ct * 0.28;
-      const yx = -dx * 0.28, yy = radial * ct * 0.96 - dy * 0.28;
-      const zx = -radial * sinTurn / scale, zy = radial * st * cosTurn / scale;
-      const dot = planetScale < 0.7 ? 0.8 : 1.16;
-      ctx.fillStyle = planet.tint;
-      const step = width <= 620 ? 2 : 1;
-      for (let i = 0; i < planet.path.length; i += step) {
-        const [a, b] = planet.path[i];
-        const z = zx * a + zy * b;
-        const distance = 1 / (1 - z * 0.25);
-        ctx.globalAlpha = 0.26 + z * 0.19;
-        ctx.fillRect(cx + (xx * a + xy * b) * distance, cy + (yx * a + yy * b) * distance, dot, dot);
-      }
       const angle = planet.phase + elapsed * planet.speed;
-      const a = Math.cos(angle), b = Math.sin(angle);
-      const z = zx * a + zy * b;
+      const radius = orbitScale * planet.orbit;
+      const slope = tilt + planet.incline;
+      const orbitX = radius * Math.cos(angle), orbitY = radius * Math.sin(angle);
+      const tiltedY = orbitY * Math.cos(slope), tiltedZ = orbitY * Math.sin(slope);
+      const rotatedX = orbitX * cosTurn + tiltedZ * sinTurn;
+      const z = (tiltedZ * cosTurn - orbitX * sinTurn) / scale;
       const distance = 1 / (1 - z * 0.25);
       bodies.push({
         planet, z,
-        x: cx + (xx * a + xy * b) * distance,
-        y: cy + (yx * a + yy * b) * distance,
+        x: cx + (rotatedX * 0.96 + tiltedY * 0.28) * distance,
+        y: cy + (tiltedY * 0.96 - rotatedX * 0.28) * distance,
         radius: planet.radius * planetScale * distance
       });
     }
@@ -171,12 +154,14 @@
     const pixelRatio = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
     width = bounds.width;
     height = bounds.height;
-    scale = width <= 620 ? Math.min(width * 0.5, 198) : Math.min(width * 0.37, height * 0.74);
+    const bioBounds = bio.getBoundingClientRect();
+    const stacked = bounds.top >= bioBounds.bottom;
+    scale = stacked ? Math.min(width * 0.5, height * 0.65) : Math.min(width * 0.37, height * 0.74);
     planetScale = Math.max(0.47, Math.min(1, width / 1220));
-    const bioEdge = bio.getBoundingClientRect().right - bounds.left;
+    const bioEdge = bioBounds.right - bounds.left;
     const besideBio = width >= 1024;
-    originX = besideBio ? Math.max(width * 0.71, (width + bioEdge) / 2) : width * 0.69;
-    originY = besideBio ? height * 0.49 : (width <= 620 ? 116 : 167);
+    originX = stacked ? width / 2 : besideBio ? Math.max(width * 0.71, (width + bioEdge) / 2) : width * 0.69;
+    originY = stacked ? height / 2 : besideBio ? height * 0.49 : 167;
     const room = besideBio ? Math.min(width - originX, originX - bioEdge) : width - originX;
     orbitScale = Math.max(0, Math.min(scale * 0.69, (room - 18 * planetScale) * 0.96, originY * 0.91));
     canvas.width = Math.round(width * pixelRatio);
@@ -363,7 +348,7 @@
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
 
-  interactionSurface.addEventListener("pointerdown", (event) => {
+  figure.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     const { x, y } = point(event);
     drag = { id: event.pointerId, x, y, moved: false };
@@ -371,7 +356,7 @@
     event.target.setPointerCapture(event.pointerId);
   });
 
-  interactionSurface.addEventListener("pointermove", (event) => {
+  figure.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
     const { x, y } = point(event);
     if (drag?.id === event.pointerId) {
@@ -388,7 +373,7 @@
     }
   });
 
-  interactionSurface.addEventListener("pointerup", (event) => {
+  figure.addEventListener("pointerup", (event) => {
     if (drag?.id !== event.pointerId) return;
     if (!drag.moved) {
       const { x, y } = point(event);
@@ -397,10 +382,10 @@
     drag = null;
   });
 
-  interactionSurface.addEventListener("lostpointercapture", (event) => {
+  figure.addEventListener("lostpointercapture", (event) => {
     if (drag?.id === event.pointerId) drag = null;
   });
-  interactionSurface.addEventListener("pointerleave", () => {
+  figure.addEventListener("pointerleave", () => {
     pointer = null;
     scheduleDraw();
   });
