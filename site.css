@@ -59,9 +59,14 @@ footer a:hover{text-decoration:underline;text-underline-offset:4px}
 .hero-contact-value{display:block;color:#adc3db;font-size:12px;overflow-wrap:anywhere}
 .contact-status{margin-top:5px;color:#95efff;font-size:14px;pointer-events:auto;user-select:text}
 .contact-status:empty{margin:0}
-.particle-galaxy{grid-area:1/1;position:relative;z-index:0;margin:0;mask-image:linear-gradient(#000 calc(100% - 70px),transparent)}
-#particle-field{position:absolute;inset:0;display:block;width:100%;height:100%;background:linear-gradient(148deg,#07122236,#0b1d3454);touch-action:pan-y}
+.particle-galaxy{grid-area:1/1;position:relative;z-index:0;margin:0}
+#particle-field{position:absolute;inset:0;display:block;width:100%;height:100%;background:linear-gradient(148deg,#07122236,#0b1d3454);touch-action:pan-y;mask-image:linear-gradient(#000 calc(100% - 70px),transparent)}
 #particle-field:focus-visible{outline-offset:-3px}
+#galaxy-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none;color:#deebff;font-size:clamp(9px,.74vw,11px);line-height:1.18;font-weight:500;text-shadow:0 1px 2px #010613,0 0 4px #020916,0 0 7px #040b1e}
+#galaxy-labels span{position:absolute;left:0;top:0;white-space:nowrap;transform:translate(-200%,0);will-change:transform}
+#system-name{color:#fff3c9;font-weight:650;letter-spacing:.07em;text-shadow:0 1px 2px #160e19,0 0 5px #1f1225,0 0 9px #3a2457}
+#planet-preview{position:absolute;left:0;top:0;display:flex;align-items:center;gap:10px;width:max-content;height:42px;padding:0 16px;pointer-events:none;user-select:none;border:1px solid #9cc4f85c;border-radius:12px;background:#071528f5;color:#f6faff;font-size:17px;font-weight:600;box-shadow:0 6px 24px #01081780}
+#planet-preview::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--planet-color);box-shadow:0 0 12px var(--planet-color)}
 .galaxy-tools{display:none}
 .earth-cursor{position:fixed;top:0;left:0;width:52px;height:52px;z-index:10;display:none;place-items:center;pointer-events:none;color:#e6f7ff;border:1px dashed #7fd8ffaa;border-radius:50%;box-shadow:0 0 20px #63ccff78,inset 0 0 12px #62cfff64;font:34px/1 'Segoe UI Emoji',sans-serif}
 @media(hover:hover) and (pointer:fine){.earth-active,.earth-active *{cursor:none!important}.earth-active .earth-cursor{display:grid}.earth-cursor.is-hover{box-shadow:0 0 18px #63ccffbd,inset 0 0 8px #62cfff79}.earth-cursor span{animation:earth-rotate 6s linear infinite}}
@@ -220,7 +225,9 @@ dialog::backdrop{background:#13101dd9}
 }
 @media(max-width:620px),(max-width:970px) and (pointer:coarse){
   .profile-wrap{min-height:0;padding-bottom:0}
-  .particle-galaxy{grid-area:2/1;height:clamp(360px,112vw,520px);mask-image:none}
+  .particle-galaxy{grid-area:2/1;height:clamp(396px,124vw,560px)}
+  #galaxy-labels{font-size:8.5px;line-height:1.1}
+  #planet-preview{font-size:15px;height:38px}
   #particle-field{background:transparent;mask-image:linear-gradient(transparent,#000 12%,#000 84%,transparent)}
   .galaxy-tools{display:flex;align-items:center;gap:5px;position:absolute;bottom:10px;right:18px;height:44px;color:#b1cce9;font-size:12px;letter-spacing:.04em;text-shadow:0 1px 4px #01091b;pointer-events:none}
   #galaxy-reset{pointer-events:auto;min-height:44px;padding:0 6px;margin-left:6px;background:none;border:0;color:#91e1ff;font:inherit;font-weight:600}

@@ -7,12 +7,12 @@
   <meta name="description" content="温景淇的学术主页。太原工业学院电子信息工程，关注嵌入式系统、机器人与智能感知。">
   <meta name="theme-color" content="#07101f">
   <link rel="icon" href="assets/avatar.jpg" type="image/jpeg">
-  <link rel="stylesheet" href="site.css?v=spiral-9">
+  <link rel="stylesheet" href="site.css?v=xiaowen-10">
   <script defer src="site.js?v=copy-contact"></script>
   <script defer src="honors.js?v=original-tables"></script>
   <script defer src="notes.js"></script>
   <script defer src="star-field.js"></script>
-  <script defer src="particles.js?v=spiral-9"></script>
+  <script defer src="particles.js?v=xiaowen-10"></script>
   <script defer src="project-robotics.js?v=ppt-only"></script>
   <script defer src="project-other.js?v=toolbox014"></script>
   <script defer src="projects.js?v=toolbox014"></script>
@@ -83,7 +83,21 @@
         </div>
       </div>
       <figure id="particle-galaxy" class="particle-galaxy" aria-label="粒子星云与行星" data-en-label="Particle nebula and planets">
-        <canvas id="particle-field" tabindex="0" aria-label="九颗粒子行星随银河旋臂转动，可拖动旋转视角" data-en-label="Nine planets rotate with the galaxy’s spiral arms. Drag to rotate the view." aria-describedby="galaxy-keys galaxy-hint"></canvas>
+        <canvas id="particle-field" tabindex="0" aria-label="小温系，十颗粒子行星随银河旋臂转动，可拖动旋转视角" data-en-label="The Xiaowen System. Ten planets rotate with the galaxy’s spiral arms. Drag to rotate the view." aria-describedby="galaxy-keys galaxy-hint"></canvas>
+        <div id="galaxy-labels">
+          <span id="system-name" data-en="Xiaowen System">小温系</span>
+          <span id="planet-cpp" data-en="C/C++ Planet">C语言/C++星球</span>
+          <span id="planet-stm32" data-en="STM32 Planet">STM32星球</span>
+          <span id="planet-eda" data-en="JLC EDA Planet">嘉立创EDA星球</span>
+          <span id="planet-android" data-en="Android Studio Planet">Android studio星球</span>
+          <span id="planet-python" data-en="Python Planet">Python星球</span>
+          <span id="planet-51" data-en="8051 MCU Planet">51单片机星球</span>
+          <span id="planet-matlab" data-en="MATLAB Planet">Matlab星球</span>
+          <span id="planet-solidworks" data-en="SolidWorks Planet">SolidWorks星球</span>
+          <span id="planet-illustrator" data-en="Adobe Illustrator Planet">Adobe Illustrator星球</span>
+          <span id="planet-wps" data-en="WPS Planet">WPS星球</span>
+        </div>
+        <div id="planet-preview" aria-hidden="true" hidden></div>
         <span id="galaxy-keys" class="sr-only"></span>
         <figcaption class="galaxy-tools">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12v5h5m-5 0 5-5m4-9h5v5m0-5-5 5"/></svg>
