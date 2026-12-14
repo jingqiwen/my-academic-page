@@ -9,10 +9,12 @@
   if (!ctx) return;
 
   const keyboardHelp = document.getElementById("galaxy-keys");
+  const resetButton = document.getElementById("galaxy-reset");
+  const zoomLabel = document.getElementById("galaxy-scale");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const tau = Math.PI * 2;
   const palette = ["#b2f3ff", "#5cd3ff", "#a5a5ff", "#e4ceff", "#fff8db"];
-  const initialTilt = 0.92;
+  const initialTilt = 0.76;
   const initialTurn = -0.12;
   const bio = figure.closest(".profile-shell").querySelector(".hero-content");
 
@@ -20,15 +22,16 @@
   let height = 0;
   let originX = 0;
   let originY = 0;
-  let scale = 0;
+  let baseScale = 0;
+  let stacked = false;
+  let zoom = 1;
+  let pinch = null;
   let compact;
   let stars;
   let particles;
   let tilt = initialTilt;
   let turn = initialTurn;
   let spin = 0;
-  let elapsed = 0;
-  let orbitScale = 0;
   let planetScale = 0;
   let inView = true;
   let frameId = 0;
@@ -41,17 +44,22 @@
     return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
   }
 
-  // Orbit radius, starting longitude, inclination, apparent radius in CSS pixels, tint.
+  // Dust and planets share the same three spiral arms in galaxy coordinates.
+  function armAngle(arm, radius) {
+    return arm * tau / 3 + 4.8 * radius;
+  }
+
+  // Stagger the inner, middle and outer groups along each arm.
   const planets = [
-    { orbit: 0.36, phase: 3.33, incline: 0.06, radius: 8.0, tint: "#b8efff" },
-    { orbit: 0.44, phase: 5.23, incline: -0.04, radius: 9.1, tint: "#a9b8ff" },
-    { orbit: 0.51, phase: 1.19, incline: 0.04, radius: 9.9, tint: "#60e6f3" },
-    { orbit: 0.59, phase: 2.88, incline: -0.10, radius: 8.7, tint: "#b3a1f5" },
-    { orbit: 0.68, phase: 0.12, incline: -0.07, radius: 11.7, tint: "#c9b9ff", ring: true },
-    { orbit: 0.76, phase: 4.33, incline: 0.08, radius: 9.6, tint: "#87f3e4" },
-    { orbit: 0.84, phase: 2.01, incline: -0.02, radius: 10.3, tint: "#71bdff" },
-    { orbit: 0.92, phase: 5.62, incline: -0.08, radius: 9.3, tint: "#92dcff" },
-    { orbit: 1.00, phase: 3.68, incline: 0.05, radius: 10.0, tint: "#81c7ff" }
+    { arm: 0, reach: 0.49, radius: 10.4, tint: "#ff795d" },
+    { arm: 1, reach: 0.47, radius: 11.8, tint: "#9986ff" },
+    { arm: 2, reach: 0.48, radius: 12.9, tint: "#37e1f3" },
+    { arm: 0, reach: 0.75, radius: 11.3, tint: "#4ae9ad" },
+    { arm: 1, reach: 0.73, radius: 12.5, tint: "#ffb33e" },
+    { arm: 2, reach: 0.78, radius: 15.2, tint: "#db93ff", ring: true },
+    { arm: 0, reach: 0.99, radius: 13.4, tint: "#459fff" },
+    { arm: 1, reach: 1.00, radius: 12.1, tint: "#ff70aa" },
+    { arm: 2, reach: 0.98, radius: 13.0, tint: "#beeb69" }
   ];
 
   // Keep each point on its sphere as it spins. A tilted dust ring passes behind and in front.
@@ -65,8 +73,7 @@
   }
 
   for (const planet of planets) {
-    planet.surface = makeSurface(Math.round(planet.radius * 14));
-    planet.speed = tau / (84 * Math.pow(planet.orbit, 1.5));
+    planet.surface = makeSurface(Math.round(planet.radius * 16));
   }
   const ring = Array.from({length: 84}, (_, i) => {
     const angle = tau * i / 84;
@@ -75,74 +82,62 @@
     return { x: x * 0.94 - z * 0.1, y: x * 0.34 + z * 0.29, z };
   });
 
+  function drawDot(x, y, size) {
+    if (size < 1.9) {
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+      return;
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, size * 0.55, 0, tau);
+    ctx.fill();
+  }
+
   function drawPlanet(planet, x, y, radius, depth) {
     const light = ctx.createRadialGradient(x, y, 0, x, y, radius * 2.6);
-    light.addColorStop(0, planet.tint + "55");
-    light.addColorStop(0.44, planet.tint + "26");
+    light.addColorStop(0, planet.tint + "72");
+    light.addColorStop(0.44, planet.tint + "32");
     light.addColorStop(1, planet.tint + "00");
     ctx.globalAlpha = 1;
     ctx.fillStyle = light;
     ctx.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
 
-    const rotation = elapsed * 0.51 + planet.phase;
+    const rotation = spin * 3 + planet.arm * tau / 3;
     const ca = Math.cos(rotation), sa = Math.sin(rotation);
-    const dotSize = Math.max(0.68, Math.min(1.22, radius * 0.15));
+    const dotSize = Math.max(0.68, Math.min(1.22 * zoom, radius * 0.15));
     const brightness = Math.min(1, 0.94 + depth * 0.25);
-    ctx.fillStyle = planet.tint;
+    const toStar = Math.atan2(originY - y, originX - x);
+    const lx = Math.cos(toStar), ly = Math.sin(toStar);
     if (planet.ring) {
+      ctx.fillStyle = "#ffe3ae";
       for (const p of ring) {
         if (p.z < 0 && p.x * p.x + p.y * p.y < 1) continue;
         ctx.globalAlpha = p.z < 0 ? 0.56 : 0.88;
-        ctx.fillRect(x + p.x * radius, y + p.y * radius, dotSize, dotSize);
+        drawDot(x + p.x * radius, y + p.y * radius, dotSize);
       }
     }
     for (const p of planet.surface) {
       const px = p.x * ca + p.z * sa;
       const pz = p.z * ca - p.x * sa;
       const size = dotSize * p.size;
-      ctx.globalAlpha = brightness * (pz < 0 ? 0.42 : 0.95);
-      ctx.fillStyle = p.size > 1.26 && pz > 0 ? "#f0fbff" : planet.tint;
-      ctx.fillRect(x + px * radius - size / 2, y + p.y * radius - size / 2, size, size);
+      const lit = Math.max(0, px * lx + p.y * ly);
+      ctx.globalAlpha = brightness * (pz < 0 ? 0.36 : 0.72 + 0.28 * lit);
+      ctx.fillStyle = p.size > 1.2 && pz > 0 && lit > 0.2 ? "#fffaf2" : planet.tint;
+      drawDot(x + px * radius, y + p.y * radius, size);
     }
-  }
-
-  function drawSystem(cx, cy, cosTurn, sinTurn) {
-    // Project only the planet centers, using the same camera as the nebula.
-    const bodies = [];
-    for (const planet of planets) {
-      const angle = planet.phase + elapsed * planet.speed;
-      const radius = orbitScale * planet.orbit;
-      const slope = tilt + planet.incline;
-      const orbitX = radius * Math.cos(angle), orbitY = radius * Math.sin(angle);
-      const tiltedY = orbitY * Math.cos(slope), tiltedZ = orbitY * Math.sin(slope);
-      const rotatedX = orbitX * cosTurn + tiltedZ * sinTurn;
-      const z = (tiltedZ * cosTurn - orbitX * sinTurn) / scale;
-      const distance = 1 / (1 - z * 0.25);
-      bodies.push({
-        planet, z,
-        x: cx + (rotatedX * 0.96 + tiltedY * 0.28) * distance,
-        y: cy + (tiltedY * 0.96 - rotatedX * 0.28) * distance,
-        radius: planet.radius * planetScale * distance
-      });
-    }
-    bodies.sort((a, b) => a.z - b.z);
-    for (const body of bodies) drawPlanet(body.planet, body.x, body.y, body.radius, body.z);
-    ctx.globalAlpha = 1;
   }
 
   function buildParticles(count) {
     return Array.from({ length: count }, (_, index) => {
       const core = index < count * 0.20;
       const radius = core ? Math.pow(Math.random(), 1.7) * 0.27 : 0.14 + Math.random() * 0.99;
-      const arm = (index % 3) * tau / 3;
-      const angle = core ? Math.random() * tau : arm + 5.1 * radius + scatter() * 0.78;
+      const angle = core ? Math.random() * tau : armAngle(index % 3, radius) + scatter() * 0.67;
       const color = core ? 4 : (index % 11 === 0 ? 3 : (index % 3 + (radius > 0.83 ? 1 : 0)));
       return {
         x: Math.cos(angle) * radius,
         y: Math.sin(angle) * radius,
         z: scatter() * (core ? 0.21 : 0.14 - radius * 0.07),
         size: (core ? 1.05 : 0.55) + Math.pow(Math.random(), 2) * (core ? 2.75 : 1.3),
-        opacity: core ? 0.82 + Math.random() * 0.18 : 0.28 + Math.random() * 0.46,
+        opacity: core ? 0.82 + Math.random() * 0.18 : 0.34 + Math.random() * 0.52,
         color: palette[color]
       };
     });
@@ -155,15 +150,27 @@
     width = bounds.width;
     height = bounds.height;
     const bioBounds = bio.getBoundingClientRect();
-    const stacked = bounds.top >= bioBounds.bottom;
-    scale = stacked ? Math.min(width * 0.5, height * 0.65) : Math.min(width * 0.37, height * 0.74);
+    stacked = bounds.top >= bioBounds.bottom;
+    if (!stacked && zoom !== 1) setZoom(1);
     planetScale = Math.max(0.47, Math.min(1, width / 1220));
     const bioEdge = bioBounds.right - bounds.left;
     const besideBio = width >= 1024;
     originX = stacked ? width / 2 : besideBio ? Math.max(width * 0.71, (width + bioEdge) / 2) : width * 0.69;
     originY = stacked ? height / 2 : besideBio ? height * 0.49 : 167;
     const room = besideBio ? Math.min(width - originX, originX - bioEdge) : width - originX;
-    orbitScale = Math.max(0, Math.min(scale * 0.69, (room - 18 * planetScale) * 0.96, originY * 0.91));
+    // Limit the disk to the space next to the biography in narrower desktop windows.
+    baseScale = stacked ? Math.min(width * 0.58, height * 0.67)
+      : Math.min(width * 0.37, height * 0.74, room * 1.28, originY * 1.27);
+    const maxReach = baseScale > 0
+      ? Math.max(0, Math.min(0.78, (room - 19 * planetScale) * 0.97 / baseScale, originY * 0.97 / baseScale))
+      : 0;
+    for (const planet of planets) {
+      const radius = maxReach * planet.reach;
+      const angle = armAngle(planet.arm, radius);
+      planet.x = radius * Math.cos(angle);
+      planet.y = radius * Math.sin(angle);
+      planet.z = 0;
+    }
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -180,6 +187,7 @@
 
   function draw(burstAge) {
     ctx.clearRect(0, 0, width, height);
+    const scale = baseScale * zoom;
     const cx = originX;
     const cy = originY;
 
@@ -216,17 +224,23 @@
     const influence = compact ? 62 : 86;
     const rippleRadius = burstAge * (scale * 0.003 + 0.07);
 
-    for (const particle of particles) {
-      const orbitX = particle.x * cosSpin - particle.y * sinSpin;
-      const orbitY = particle.x * sinSpin + particle.y * cosSpin;
-      const tiltedY = orbitY * cosTilt - particle.z * sinTilt;
-      const tiltedZ = orbitY * sinTilt + particle.z * cosTilt;
+    // Rotate the entire disk once. Planets never advance relative to their arm.
+    function project(point, screen) {
+      const orbitX = point.x * cosSpin - point.y * sinSpin;
+      const orbitY = point.x * sinSpin + point.y * cosSpin;
+      const tiltedY = orbitY * cosTilt - point.z * sinTilt;
+      const tiltedZ = orbitY * sinTilt + point.z * cosTilt;
       const rotatedX = orbitX * cosTurn + tiltedZ * sinTurn;
-      const depth = tiltedZ * cosTurn - orbitX * sinTurn;
-      const perspective = 1 / (1 - depth * 0.25);
-      let x = cx + (rotatedX * 0.96 + tiltedY * 0.28) * scale * perspective;
-      let y = cy + (tiltedY * 0.96 - rotatedX * 0.28) * scale * perspective;
+      screen.depth = tiltedZ * cosTurn - orbitX * sinTurn;
+      screen.perspective = 1 / (1 - screen.depth * 0.25);
+      screen.x = cx + (rotatedX * 0.96 + tiltedY * 0.28) * scale * screen.perspective;
+      screen.y = cy + (tiltedY * 0.96 - rotatedX * 0.28) * scale * screen.perspective;
+    }
 
+    const screen = {};
+    for (const particle of particles) {
+      project(particle, screen);
+      let {x, y, perspective} = screen;
       if (pointer && !drag && !reducedMotion.matches) {
         const dx = x - pointer.x;
         const dy = y - pointer.y;
@@ -246,18 +260,27 @@
         y += dy * push;
       }
 
-      const size = particle.size * perspective;
+      const size = particle.size * perspective * zoom;
       ctx.globalAlpha = Math.min(1, particle.opacity * perspective);
       ctx.fillStyle = particle.color;
-      ctx.fillRect(x, y, size, size);
+      drawDot(x, y, size);
     }
     ctx.globalAlpha = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy, 2.2, 0, tau);
+    ctx.arc(cx, cy, 2.2 * zoom, 0, tau);
     ctx.fillStyle = "rgba(255, 255, 242, .96)";
     ctx.fill();
 
-    if (scale > 0) drawSystem(cx, cy, cosTurn, sinTurn);
+    const bodies = planets.map(planet => {
+      const body = {planet};
+      project(planet, body);
+      return body;
+    });
+    bodies.sort((a, b) => a.depth - b.depth);
+    for (const {planet, x, y, perspective, depth} of bodies) {
+      drawPlanet(planet, x, y, planet.radius * planetScale * perspective * zoom, depth);
+    }
+    ctx.globalAlpha = 1;
 
     if (burst) {
       const intensity = 1 - burstAge / 740;
@@ -282,8 +305,7 @@
     const autoRotate = !reducedMotion.matches;
     if (autoRotate && lastFrame !== null) {
       const dt = Math.min(time - lastFrame, 100) / 1000;
-      elapsed += dt;
-      spin += dt * 0.15;
+      spin = (spin + dt * 0.15) % tau;
     }
     lastFrame = autoRotate ? time : null;
 
@@ -298,6 +320,8 @@
       cancelAnimationFrame(frameId);
       frameId = 0;
       lastFrame = null;
+      drag = null;
+      pinch = null;
       pointer = null;
       burst = null;
       return;
@@ -318,9 +342,16 @@
     tilt = initialTilt;
     turn = initialTurn;
     spin = 0;
-    elapsed = 0;
     pointer = null;
     burst = null;
+    setZoom(1);
+  }
+
+  function setZoom(value) {
+    zoom = Math.max(0.65, Math.min(2.5, value));
+    resetButton.hidden = zoom === 1;
+    const label = Math.round(zoom * 100) + "%";
+    if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
     scheduleDraw();
   }
 
@@ -348,16 +379,41 @@
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
 
-  figure.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
+  // Only intercept two fingers on the stacked galaxy. One finger can still scroll the page.
+  function handlePinch(event) {
+    const touches = event.targetTouches;
+    if (!stacked || touches.length !== 2) {
+      pinch = null;
+      return;
+    }
+    if (event.cancelable) event.preventDefault();
+    const [a, b] = touches;
+    const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!pinch || event.type !== "touchmove") {
+      drag = null;
+      pointer = null;
+      burst = null;
+      pinch = { distance: Math.max(distance, 1), zoom };
+      return;
+    }
+    setZoom(pinch.zoom * distance / pinch.distance);
+  }
+
+  for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+    canvas.addEventListener(name, handlePinch, { passive: false });
+  }
+  resetButton.addEventListener("click", () => setZoom(1));
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (pinch || !event.isPrimary || event.button !== 0) return;
     const { x, y } = point(event);
     drag = { id: event.pointerId, x, y, moved: false };
     pointer = null;
     event.target.setPointerCapture(event.pointerId);
   });
 
-  figure.addEventListener("pointermove", (event) => {
-    if (!event.isPrimary) return;
+  canvas.addEventListener("pointermove", (event) => {
+    if (pinch || !event.isPrimary) return;
     const { x, y } = point(event);
     if (drag?.id === event.pointerId) {
       const dx = x - drag.x;
@@ -373,7 +429,7 @@
     }
   });
 
-  figure.addEventListener("pointerup", (event) => {
+  canvas.addEventListener("pointerup", (event) => {
     if (drag?.id !== event.pointerId) return;
     if (!drag.moved) {
       const { x, y } = point(event);
@@ -382,10 +438,10 @@
     drag = null;
   });
 
-  figure.addEventListener("lostpointercapture", (event) => {
+  canvas.addEventListener("lostpointercapture", (event) => {
     if (drag?.id === event.pointerId) drag = null;
   });
-  figure.addEventListener("pointerleave", () => {
+  canvas.addEventListener("pointerleave", () => {
     pointer = null;
     scheduleDraw();
   });
